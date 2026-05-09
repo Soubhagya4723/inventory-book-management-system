@@ -1,0 +1,205 @@
+# 📚 Book Vault — Backend (Server)
+
+RESTful API server for the **Book Vault Inventory Management System**, built with Express.js and MongoDB. Handles authentication, book management, stock tracking, order processing, payment integration, and multi-role vendor management.
+
+---
+
+## 🚀 Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| **Node.js** | Runtime environment |
+| **Express.js** | Web framework |
+| **MongoDB** | NoSQL database |
+| **Mongoose** | MongoDB ODM |
+| **JWT** | Authentication tokens |
+| **bcryptjs** | Password hashing |
+| **Stripe** | Payment gateway |
+| **Cloudinary** | Image & file uploads |
+| **Multer** | File upload middleware |
+| **dotenv** | Environment variable management |
+
+---
+
+## 📁 Project Structure
+
+```
+server/
+├── config/
+│   └── db.js                    # MongoDB connection
+├── controllers/
+│   ├── authController.js        # Login, signup, admin seeding
+│   ├── bookController.js        # Book CRUD, stock operations
+│   ├── cartController.js        # Cart management
+│   ├── orderController.js       # Order processing & tracking
+│   ├── userController.js        # User management
+│   ├── vendorController.js      # Vendor operations
+│   ├── addressController.js     # Address management
+│   ├── stockActivityController.js # Stock activity logging
+│   ├── analyticsController.js   # Platform analytics
+│   ├── uploadController.js      # File uploads (Cloudinary)
+│   ├── wishlistController.js    # Wishlist operations
+│   ├── waitlistController.js    # Out-of-stock waitlist
+│   └── settlementController.js  # Vendor settlement tracking
+├── middleware/
+│   ├── authMiddleware.js        # JWT verification & role guards
+│   └── errorMiddleware.js       # Global error handling
+├── models/
+│   ├── User.js                  # User schema (user/vendor/admin roles)
+│   ├── Book.js                  # Book schema with stock & pricing
+│   ├── Cart.js                  # Shopping cart schema
+│   ├── Order.js                 # Order schema with status tracking
+│   ├── Address.js               # Delivery address schema
+│   ├── StockActivity.js         # Stock activity log schema
+│   ├── Wishlist.js              # Wishlist schema
+│   ├── Waitlist.js              # Waitlist schema
+│   └── Settlement.js            # Vendor settlement schema
+├── routes/
+│   ├── authRoutes.js            # POST /api/auth/login, /signup
+│   ├── bookRoutes.js            # CRUD /api/books
+│   ├── cartRoutes.js            # /api/cart
+│   ├── orderRoutes.js           # /api/orders
+│   ├── userRoutes.js            # /api/users
+│   ├── vendorRoutes.js          # /api/vendor
+│   ├── addressRoutes.js         # /api/addresses
+│   ├── stockActivityRoutes.js   # /api/stock-activity
+│   ├── analyticsRoutes.js       # /api/analytics
+│   ├── uploadRoutes.js          # /api/upload
+│   ├── wishlistRoutes.js        # /api/wishlist
+│   ├── waitlistRoutes.js        # /api/waitlist
+│   └── settlementRoutes.js      # /api/settlements
+├── utils/                       # Helper utilities
+├── index.js                     # Entry point — app setup & server start
+└── vercel.json                  # Vercel deployment config
+```
+
+---
+
+## 🔗 API Endpoints
+
+### Authentication
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/api/auth/signup` | Public | Register user/vendor |
+| POST | `/api/auth/login` | Public | Login & get JWT token |
+
+### Books
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| GET | `/api/books` | Public | Get all books |
+| GET | `/api/books/:id` | Public | Get book by ID |
+| POST | `/api/books/upload-book` | Admin/Vendor | Add new book |
+| PATCH | `/api/books/:id` | Admin/Vendor | Update book |
+| DELETE | `/api/books/:id` | Admin/Vendor | Delete book |
+| POST | `/api/books/:id/stock` | Admin/Vendor | Update stock (in/out) |
+
+### Orders
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/api/orders` | User | Place new order |
+| GET | `/api/orders/my-orders` | User | Get user's orders |
+| GET | `/api/orders/all-orders` | Admin | Get all orders |
+| PATCH | `/api/orders/:id/status` | Admin | Update order status |
+
+### Vendor Management
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| GET | `/api/vendor/all` | Admin | Get all vendors |
+| GET | `/api/vendor/applications` | Admin | Get pending applications |
+| PATCH | `/api/vendor/:id/approve` | Admin | Approve vendor |
+| PATCH | `/api/vendor/:id/reject` | Admin | Reject vendor |
+
+### Analytics & Reports
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| GET | `/api/analytics/overview` | Admin | Full analytics data |
+| GET | `/api/analytics/reports` | Admin | Inventory summary report |
+
+---
+
+## ⚙️ Setup & Installation
+
+### Prerequisites
+- Node.js v18+ and npm
+- MongoDB Atlas account (or local MongoDB)
+- Stripe account (for payments)
+- Cloudinary account (for image uploads)
+
+### Steps
+
+1. **Clone the repository**
+   ```bash
+   git clone <repository-url>
+   cd mern-book-store-inventory-server
+   ```
+
+2. **Install dependencies**
+   ```bash
+   npm install
+   ```
+
+3. **Configure environment variables**
+   Create a `.env` file in the root:
+   ```env
+   PORT=5000
+   MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/bookstore
+   JWT_SECRET=your_jwt_secret_key
+   CLIENT_URL=http://localhost:5173
+
+   # Stripe
+   STRIPE_SECRET_KEY=sk_test_your_key
+
+   # Cloudinary
+   CLOUDINARY_CLOUD_NAME=your_cloud_name
+   CLOUDINARY_API_KEY=your_api_key
+   CLOUDINARY_API_SECRET=your_api_secret
+
+   # Admin Seeding
+   ADMIN_EMAIL=admin@bookvault.com
+   ADMIN_PASSWORD=admin123
+   ```
+
+4. **Start development server**
+   ```bash
+   npm run dev
+   ```
+   Server runs at `http://localhost:5000`
+
+5. **Start production server**
+   ```bash
+   npm start
+   ```
+
+---
+
+## 🔐 Authentication & Authorization
+
+- **JWT-based** authentication with Bearer tokens
+- **Password hashing** using bcryptjs
+- **Role-based middleware**:
+  - `protect` — Verifies JWT token
+  - `adminOnly` — Admin access only
+  - `vendorOnly` — Vendor access only
+  - `adminOrVendor` — Admin or vendor access
+
+---
+
+## 📊 Data Models
+
+| Model | Description |
+|---|---|
+| **User** | Users with roles (user/vendor/admin), vendor details |
+| **Book** | Books with title, author, price, stock, category, vendor ref |
+| **Cart** | Shopping cart with items per user |
+| **Order** | Orders with items, payment status, shipping address |
+| **Address** | User delivery addresses |
+| **StockActivity** | Stock-in/stock-out log with before/after values |
+| **Wishlist** | User wishlisted books |
+| **Waitlist** | Out-of-stock notification queue |
+| **Settlement** | Vendor payment settlement records |
+
+---
+
+## 📄 License
+
+This project is developed for educational purposes as part of a college project.

@@ -1,0 +1,158 @@
+# 📚 Book Vault — Frontend (Client)
+
+A modern, full-featured **Book Inventory Management System** built with React.js as the frontend of a MERN stack application. Book Vault allows users to browse and purchase books, vendors to manage their inventory, and admins to oversee the entire platform.
+
+---
+
+## 🚀 Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| **React 18** | UI library |
+| **Vite** | Build tool & dev server |
+| **React Router v6** | Client-side routing |
+| **TailwindCSS** | Utility-first CSS |
+| **Flowbite React** | Pre-built UI components |
+| **Recharts** | Charts & analytics visualization |
+| **Firebase** | Google authentication (OAuth) |
+| **Stripe.js** | Payment gateway integration |
+| **React Hot Toast** | Toast notifications |
+| **React Icons** | Icon library |
+| **Swiper.js** | Image carousels / sliders |
+
+---
+
+## ✨ Features
+
+### 🛒 Customer Features
+- Browse & search books by category, title, or author
+- View detailed book pages with descriptions, ratings, and gallery images
+- Add to cart & manage cart items
+- Checkout with Stripe payment integration
+- Track order status (Pending → Processing → Shipped → Delivered)
+- Manage delivery addresses
+- Wishlist & waitlist for out-of-stock books
+- User profile management
+- Book rating system for delivered orders
+
+### 🏪 Vendor Dashboard
+- Upload new books with images and optional PDF
+- Manage own book inventory (edit / delete)
+- Stock management (stock-in / stock-out)
+- View stock activity logs
+- Track orders containing vendor's books
+- View earnings and settlement history
+
+### 🛡️ Admin Dashboard
+- Platform overview with key stats (users, orders, revenue)
+- Vendor approval workflow (approve / reject applications)
+- Manage all vendors and users
+- View and manage all orders
+- Stock activity monitoring across the platform
+- Analytics dashboard with charts (stock trends, top sellers, category breakdown)
+- Inventory reports with summary and export capability
+- Vendor settlement management
+- Low stock alerts with notification bell
+- Inventory valuation (cost value, retail value, potential profit)
+
+---
+
+## 📁 Project Structure
+
+```
+src/
+├── assets/              # Static assets (images, etc.)
+├── components/          # Reusable components (CartDrawer, LowStockBell)
+├── contexts/            # Auth context provider
+├── Dashboard/           # Admin dashboard pages
+│   ├── Dashboard.jsx         # Admin home with stats
+│   ├── ManageBooks.jsx       # Book management
+│   ├── UploadBook.jsx        # Upload new books
+│   ├── EditBooks.jsx         # Edit existing books
+│   ├── AdminOrders.jsx       # Order management
+│   ├── AdminUsers.jsx        # User management
+│   ├── AdminVendors.jsx      # Vendor management
+│   ├── AdminVendorApprovals.jsx  # Vendor approval workflow
+│   ├── StockManagement.jsx   # Stock-in / stock-out
+│   ├── StockActivityPage.jsx # Stock activity log
+│   ├── AnalyticsDashboard.jsx # Charts & analytics
+│   ├── ReportsPage.jsx       # Inventory reports
+│   └── VendorSettlements.jsx # Vendor payment settlements
+├── VendorDashboard/     # Vendor-specific dashboard pages
+├── firebase/            # Firebase configuration
+├── pages/               # Public-facing pages
+│   ├── Home/            # Landing page
+│   ├── Shop/            # Book shop / catalog
+│   ├── Checkout/        # Checkout & payment
+│   ├── Orders/          # User order history
+│   ├── about/           # About page
+│   ├── blog/            # Blog page
+│   ├── shared/          # Shared components (Navbar, Footer, BookDetail)
+│   ├── Login.jsx        # Login page
+│   ├── Signup.jsx       # User registration
+│   ├── VendorSignup.jsx # Vendor registration (multi-step)
+│   └── Profile.jsx      # User profile
+├── PrivateRoute/        # Route guards (Private, Admin, Vendor)
+├── routers/             # Application routing
+├── utils/               # Utility functions & API base URL
+├── App.jsx              # Root app component
+└── main.jsx             # Entry point
+```
+
+---
+
+## ⚙️ Setup & Installation
+
+### Prerequisites
+- Node.js v18+ and npm
+- Backend server running (see server README)
+
+### Steps
+
+1. **Clone the repository**
+   ```bash
+   git clone <repository-url>
+   cd mern-book-store-inventory-client
+   ```
+
+2. **Install dependencies**
+   ```bash
+   npm install
+   ```
+
+3. **Configure environment variables**
+   Create a `.env` file in the root directory:
+   ```env
+   VITE_API_BASE=http://localhost:5000/api
+   VITE_STRIPE_PUBLIC_KEY=your_stripe_publishable_key
+   VITE_FIREBASE_API_KEY=your_firebase_api_key
+   VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
+   VITE_FIREBASE_PROJECT_ID=your_project_id
+   ```
+
+4. **Start development server**
+   ```bash
+   npm run dev
+   ```
+   The app will be running at `http://localhost:5173`
+
+5. **Build for production**
+   ```bash
+   npm run build
+   ```
+
+---
+
+## 🔐 Role-Based Access
+
+| Role | Access |
+|---|---|
+| **User** | Browse, cart, checkout, orders, profile, wishlist |
+| **Vendor** | Vendor dashboard + all user features |
+| **Admin** | Admin dashboard with full platform control |
+
+---
+
+## 📄 License
+
+This project is developed for educational purposes as part of a college project.
