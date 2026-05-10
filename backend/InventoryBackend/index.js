@@ -5,7 +5,7 @@ dns.setDefaultResultOrder('ipv4first');
 
 const express = require('express');
 const cors = require('cors');
-const connectDB = require('./config/db');
+const { connectDB } = require('./config/db');
 const bookRoutes = require('./routes/bookRoutes');
 const authRoutes = require('./routes/authRoutes');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
@@ -14,7 +14,7 @@ const { seedAdminUser } = require('./controllers/authController');
 const app = express();
 const port = process.env.PORT || 5000;
 
-// Connect to MongoDB then seed admin
+// Connect to PostgreSQL then seed admin
 connectDB().then(() => {
     seedAdminUser();
 });

@@ -1,58 +1,50 @@
-const mongoose = require('mongoose');
+const { DataTypes } = require('sequelize');
+const sequelize = require('../config/database');
 
-const addressSchema = new mongoose.Schema(
-    {
-        user: {
-            type: String,
-            required: true,
-        },
-        name: {
-            type: String,
-            required: true,
-            trim: true,
-        },
-        street: {
-            type: String,   // Flat/House No, Building, Street, Locality
-            required: true,
-            trim: true,
-        },
-        city: {
-            type: String,
-            required: true,
-            trim: true,
-        },
-        state: {
-            type: String,
-            required: true,
-            trim: true,
-        },
-        zip: {
-            type: String,   // PIN Code (6 digits for India)
-            required: true,
-            trim: true,
-        },
-        country: {
-            type: String,
-            required: true,
-            trim: true,
-            default: 'India',
-        },
-        phone: {
-            type: String,
-            required: true,
-            trim: true,
-        },
-        isDefault: {
-            type: Boolean,
-            default: false,
-        },
-
+const Address = sequelize.define('Address', {
+    id: {
+        type: DataTypes.UUID,
+        defaultValue: DataTypes.UUIDV4,
+        primaryKey: true,
     },
-    {
-        timestamps: true,
+    user: {
+        type: DataTypes.STRING,
+        allowNull: false,
+    },
+    name: {
+        type: DataTypes.STRING,
+        allowNull: false,
+    },
+    street: {
+        type: DataTypes.STRING,
+        allowNull: false,
+    },
+    city: {
+        type: DataTypes.STRING,
+        allowNull: false,
+    },
+    state: {
+        type: DataTypes.STRING,
+        allowNull: false,
+    },
+    zip: {
+        type: DataTypes.STRING,
+        allowNull: false,
+    },
+    country: {
+        type: DataTypes.STRING,
+        defaultValue: 'India',
+    },
+    phone: {
+        type: DataTypes.STRING,
+        allowNull: false,
+    },
+    isDefault: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: false,
     }
-);
-
-const Address = mongoose.model('Address', addressSchema);
+}, {
+    timestamps: true,
+});
 
 module.exports = Address;

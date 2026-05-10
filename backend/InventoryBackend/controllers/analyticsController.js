@@ -1,263 +1,215 @@
 const StockActivity = require('../models/StockActivity');
 const Order         = require('../models/Order');
 const Book          = require('../models/Book');
+const { Op, fn, col, literal } = require('sequelize');
 
 // @desc   Full analytics overview for admin dashboard
-// @route  GET /api/analytics/overview
-// @access Admin only
 const getAnalyticsOverview = async (req, res, next) => {
     try {
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-        const [stockTrendRaw, topSellersRaw, categoryRaw, lowStockRaw] = await Promise.all([
+        // 1. Stock trend
+        const stockTrendRaw = await StockActivity.findAll({
+            attributes: [
+                [fn('DATE', col('createdAt')), 'date'],
+                'type',
+                [fn('SUM', col('quantity')), 'total']
+            ],
+            where: { createdAt: { [Op.gte]: thirtyDaysAgo } },
+            group: [fn('DATE', col('createdAt')), 'type'],
+            order: [[fn('DATE', col('createdAt')), 'ASC']]
+        });
 
-            // ── 1. Stock trend: daily stock_in / stock_out for last 30 days ──────────
-            StockActivity.aggregate([
-                { $match: { createdAt: { $gte: thirtyDaysAgo } } },
-                {
-                    $group: {
-                        _id: {
-                            date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
-                            type: '$type',
-                        },
-                        total: { $sum: '$quantity' },
-                    },
-                },
-                { $sort: { '_id.date': 1 } },
-            ]),
+        // 2. Category breakdown
+        const categoryRaw = await Book.findAll({
+            attributes: [
+                'category',
+                [fn('COUNT', col('id')), 'bookCount'],
+                [fn('SUM', col('stock')), 'totalStock'],
+                [literal('SUM(price * stock)'), 'retailValue']
+            ],
+            group: ['category'],
+            order: [[fn('COUNT', col('id')), 'DESC']]
+        });
 
-            // ── 2. Top 10 selling books by qty sold (from order items) ────────────
-            Order.aggregate([
-                { $unwind: '$items' },
-                { $match: { paymentStatus: 'Succeeded' } },
-                {
-                    $group: {
-                        _id: '$items.book',
-                        title: { $first: '$items.title' },
-                        totalSold: { $sum: '$items.quantity' },
-                        totalRevenue: { $sum: { $multiply: ['$items.price', '$items.quantity'] } },
-                    },
-                },
-                { $sort: { totalSold: -1 } },
-                { $limit: 10 },
-            ]),
+        // 3. Low stock books
+        const lowStockBooks = await Book.findAll({
+            where: literal('stock <= "lowStockThreshold"'),
+            attributes: ['bookTitle', 'stock', 'lowStockThreshold', 'category', 'vendorId', 'imageURL'],
+            order: [['stock', 'ASC']],
+            limit: 20
+        });
 
-            // ── 3. Category breakdown: book count + total stock ───────────────────
-            Book.aggregate([
-                {
-                    $group: {
-                        _id: '$category',
-                        bookCount:   { $sum: 1 },
-                        totalStock:  { $sum: '$stock' },
-                        retailValue: { $sum: { $multiply: ['$price', '$stock'] } },
-                    },
-                },
-                { $sort: { bookCount: -1 } },
-            ]),
+        // 4. Top sellers (Manual aggregation due to JSONB items)
+        const orders = await Order.findAll({
+            where: { paymentStatus: 'Succeeded' },
+            attributes: ['items']
+        });
 
-            // ── 4. Low stock books ────────────────────────────────────────────────
-            Book.find({ $expr: { $lte: ['$stock', '$lowStockThreshold'] } })
-                .select('bookTitle stock lowStockThreshold category vendor imageURL')
-                .sort({ stock: 1 })
-                .limit(20)
-                .lean(),
-        ]);
+        const sellerMap = {};
+        for (const order of orders) {
+            for (const item of order.items) {
+                const id = item.bookId;
+                if (!sellerMap[id]) {
+                    sellerMap[id] = { bookId: id, title: item.title, totalSold: 0, totalRevenue: 0 };
+                }
+                sellerMap[id].totalSold += item.quantity;
+                sellerMap[id].totalRevenue += item.price * item.quantity;
+            }
+        }
 
-        // ── Transform stock trend into { date, stockIn, stockOut } array ─────────
+        const topSellersRaw = Object.values(sellerMap)
+            .sort((a, b) => b.totalSold - a.totalSold)
+            .slice(0, 10);
+
+        const topSellers = await Promise.all(topSellersRaw.map(async (item) => {
+            const book = await Book.findByPk(item.bookId, { attributes: ['imageURL', 'bookTitle'] });
+            return {
+                ...item,
+                imageURL: book?.imageURL || '',
+                title: item.title || book?.bookTitle || 'Unknown'
+            };
+        }));
+
+        // Transform stock trend
         const trendMap = {};
         for (const row of stockTrendRaw) {
-            const date = row._id.date;
+            const date = row.getDataValue('date');
             if (!trendMap[date]) trendMap[date] = { date, stockIn: 0, stockOut: 0 };
-            if (row._id.type === 'stock_in')  trendMap[date].stockIn  = row.total;
-            if (row._id.type === 'stock_out') trendMap[date].stockOut = row.total;
+            if (row.type === 'stock_in')  trendMap[date].stockIn  = parseInt(row.getDataValue('total'));
+            if (row.type === 'stock_out') trendMap[date].stockOut = parseInt(row.getDataValue('total'));
         }
         const stockTrend = Object.values(trendMap).sort((a, b) => a.date.localeCompare(b.date));
 
-        // ── Top sellers with image via book lookup ────────────────────────────────
-        const topSellers = await Promise.all(
-            topSellersRaw.map(async (item) => {
-                const book = await Book.findById(item._id).select('imageURL bookTitle').lean();
-                return {
-                    bookId:       item._id,
-                    title:        item.title || book?.bookTitle || 'Unknown',
-                    imageURL:     book?.imageURL || '',
-                    totalSold:    item.totalSold,
-                    totalRevenue: parseFloat((item.totalRevenue || 0).toFixed(2)),
-                };
-            })
-        );
-
-        // ── Category breakdown ────────────────────────────────────────────────────
-        const categoryBreakdown = categoryRaw.map(c => ({
-            category:    c._id,
-            bookCount:   c.bookCount,
-            totalStock:  c.totalStock,
-            retailValue: parseFloat((c.retailValue || 0).toFixed(2)),
-        }));
-
-        res.json({ stockTrend, topSellers, categoryBreakdown, lowStockBooks: lowStockRaw });
+        res.json({ 
+            stockTrend, 
+            topSellers, 
+            categoryBreakdown: categoryRaw.map(c => ({
+                category: c.category,
+                bookCount: parseInt(c.getDataValue('bookCount')),
+                totalStock: parseInt(c.getDataValue('totalStock')),
+                retailValue: parseFloat(parseFloat(c.getDataValue('retailValue') || 0).toFixed(2))
+            })), 
+            lowStockBooks 
+        });
     } catch (error) {
         next(error);
     }
 };
 
 // @desc   Inventory reports — summary data for the Reports page
-// @route  GET /api/analytics/reports
-// @access Admin only
 const getReportsData = async (req, res, next) => {
     try {
-        const [
-            totalBooks,
-            totalStockAgg,
-            allOrders,
-            topSellersRaw,
-            categoryRaw,
-            lowStockBooks,
-            monthlyRevenueRaw,
-        ] = await Promise.all([
-            // 1. Total number of books
-            Book.countDocuments(),
-
-            // 2. Total stock units across all books
-            Book.aggregate([
-                { $group: { _id: null, totalStock: { $sum: '$stock' }, totalRetailValue: { $sum: { $multiply: ['$price', '$stock'] } }, totalCostValue: { $sum: { $multiply: ['$costPrice', '$stock'] } } } },
-            ]),
-
-            // 3. All orders for calculations
-            Order.find().lean(),
-
-            // 4. Top 10 selling books
-            Order.aggregate([
-                { $unwind: '$items' },
-                { $match: { paymentStatus: 'Succeeded' } },
-                {
-                    $group: {
-                        _id: '$items.book',
-                        title: { $first: '$items.title' },
-                        totalSold: { $sum: '$items.quantity' },
-                        totalRevenue: { $sum: { $multiply: ['$items.price', '$items.quantity'] } },
-                    },
-                },
-                { $sort: { totalSold: -1 } },
-                { $limit: 10 },
-            ]),
-
-            // 5. Category breakdown
-            Book.aggregate([
-                {
-                    $group: {
-                        _id: '$category',
-                        bookCount: { $sum: 1 },
-                        totalStock: { $sum: '$stock' },
-                        retailValue: { $sum: { $multiply: ['$price', '$stock'] } },
-                    },
-                },
-                { $sort: { bookCount: -1 } },
-            ]),
-
-            // 6. Low stock books
-            Book.find({ $expr: { $lte: ['$stock', '$lowStockThreshold'] } })
-                .select('bookTitle stock lowStockThreshold category price imageURL')
-                .sort({ stock: 1 })
-                .limit(20)
-                .lean(),
-
-            // 7. Monthly revenue for last 12 months
-            Order.aggregate([
-                { $match: { paymentStatus: 'Succeeded' } },
-                {
-                    $group: {
-                        _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },
-                        revenue: { $sum: '$totalAmount' },
-                        orderCount: { $sum: 1 },
-                    },
-                },
-                { $sort: { _id: -1 } },
-                { $limit: 12 },
-            ]),
+        const [totalBooks, stockAgg, allOrders, monthlyRevenueRaw, categoryRaw, lowStockBooks] = await Promise.all([
+            Book.count(),
+            Book.findAll({
+                attributes: [
+                    [fn('SUM', col('stock')), 'totalStock'],
+                    [literal('SUM(price * stock)'), 'totalRetailValue'],
+                    [literal('SUM("costPrice" * stock)'), 'totalCostValue']
+                ]
+            }),
+            Order.findAll(),
+            Order.findAll({
+                attributes: [
+                    [fn('to_char', col('createdAt'), 'YYYY-MM'), 'month'],
+                    [fn('SUM', col('totalAmount')), 'revenue'],
+                    [fn('COUNT', col('id')), 'orderCount']
+                ],
+                where: { paymentStatus: 'Succeeded' },
+                group: [fn('to_char', col('createdAt'), 'YYYY-MM')],
+                order: [[fn('to_char', col('createdAt'), 'YYYY-MM'), 'DESC']],
+                limit: 12
+            }),
+            Book.findAll({
+                attributes: [
+                    'category',
+                    [fn('COUNT', col('id')), 'bookCount'],
+                    [fn('SUM', col('stock')), 'totalStock'],
+                    [literal('SUM(price * stock)'), 'retailValue']
+                ],
+                group: ['category'],
+                order: [[fn('COUNT', col('id')), 'DESC']]
+            }),
+            Book.findAll({
+                where: literal('stock <= "lowStockThreshold"'),
+                attributes: ['id', 'bookTitle', 'stock', 'lowStockThreshold', 'category', 'vendorId', 'imageURL'],
+                order: [['stock', 'ASC']],
+                limit: 20
+            })
         ]);
 
-        // Order status counts + commission tracking
         const orderStatusCounts = { Pending: 0, Processing: 0, Shipped: 0, Delivered: 0, Cancelled: 0 };
         let totalRevenue = 0;
         let successfulOrders = 0;
         let platformCommissionTotal = 0;
         let vendorPayoutsTotal = 0;
 
-        const COMMISSION_RATE = 0.10;
+        const sellerMap = {};
 
         for (const o of allOrders) {
             if (orderStatusCounts[o.orderStatus] !== undefined) orderStatusCounts[o.orderStatus]++;
             if (o.paymentStatus === 'Succeeded') {
                 totalRevenue += o.totalAmount || 0;
                 successfulOrders++;
-                // Sum commission from each item
                 for (const item of (o.items || [])) {
-                    if (item.platformFee && item.platformFee > 0) {
-                        platformCommissionTotal += item.platformFee;
-                        vendorPayoutsTotal += item.vendorEarning || 0;
-                    } else {
-                        // Fallback: check if book has a vendor
-                        const lineTotal = (item.price || 0) * (item.quantity || 0);
-                        // We need to check if this was a vendor book — look up book
-                        const bookDoc = await Book.findById(item.book).select('vendor').lean();
-                        if (bookDoc && bookDoc.vendor) {
-                            platformCommissionTotal += lineTotal * COMMISSION_RATE;
-                            vendorPayoutsTotal += lineTotal * (1 - COMMISSION_RATE);
-                        }
+                    platformCommissionTotal += item.platformFee || 0;
+                    vendorPayoutsTotal += item.vendorEarning || 0;
+                    
+                    const bid = item.bookId;
+                    if (!sellerMap[bid]) {
+                        sellerMap[bid] = { bookId: bid, title: item.title, totalSold: 0, totalRevenue: 0 };
                     }
+                    sellerMap[bid].totalSold += item.quantity || 0;
+                    sellerMap[bid].totalRevenue += (item.price * item.quantity) || 0;
                 }
             }
         }
 
-        // Enrich top sellers with images
-        const topSellers = await Promise.all(
-            topSellersRaw.map(async (item) => {
-                const book = await Book.findById(item._id).select('imageURL bookTitle').lean();
-                return {
-                    bookId: item._id,
-                    title: item.title || book?.bookTitle || 'Unknown',
-                    imageURL: book?.imageURL || '',
-                    totalSold: item.totalSold,
-                    totalRevenue: parseFloat((item.totalRevenue || 0).toFixed(2)),
-                };
-            })
-        );
+        const topSellersRaw = Object.values(sellerMap)
+            .sort((a, b) => b.totalSold - a.totalSold)
+            .slice(0, 10);
 
-        const stockData = totalStockAgg[0] || { totalStock: 0, totalRetailValue: 0, totalCostValue: 0 };
-
-        const categoryBreakdown = categoryRaw.map(c => ({
-            category: c._id,
-            bookCount: c.bookCount,
-            totalStock: c.totalStock,
-            retailValue: parseFloat((c.retailValue || 0).toFixed(2)),
+        const topSellers = await Promise.all(topSellersRaw.map(async (item) => {
+            const book = await Book.findByPk(item.bookId, { attributes: ['imageURL', 'bookTitle'] });
+            return {
+                ...item,
+                imageURL: book?.imageURL || '',
+                title: item.title || book?.bookTitle || 'Unknown'
+            };
         }));
 
-        const monthlyRevenue = monthlyRevenueRaw
-            .map(m => ({ month: m._id, revenue: parseFloat((m.revenue || 0).toFixed(2)), orders: m.orderCount }))
-            .reverse();
+        const stockData = stockAgg[0] || { totalStock: 0, totalRetailValue: 0, totalCostValue: 0 };
 
         res.json({
             summary: {
                 totalBooks,
-                totalStock: stockData.totalStock,
-                totalRetailValue: parseFloat((stockData.totalRetailValue || 0).toFixed(2)),
-                totalCostValue: parseFloat((stockData.totalCostValue || 0).toFixed(2)),
-                potentialProfit: parseFloat(((stockData.totalRetailValue || 0) - (stockData.totalCostValue || 0)).toFixed(2)),
+                totalStock: parseInt(stockData.getDataValue('totalStock') || 0),
+                totalRetailValue: parseFloat(parseFloat(stockData.getDataValue('totalRetailValue') || 0).toFixed(2)),
+                totalCostValue: parseFloat(parseFloat(stockData.getDataValue('totalCostValue') || 0).toFixed(2)),
+                potentialProfit: parseFloat((parseFloat(stockData.getDataValue('totalRetailValue') || 0) - parseFloat(stockData.getDataValue('totalCostValue') || 0)).toFixed(2)),
                 totalOrders: allOrders.length,
                 successfulOrders,
                 totalRevenue: parseFloat(totalRevenue.toFixed(2)),
                 avgOrderValue: successfulOrders > 0 ? parseFloat((totalRevenue / successfulOrders).toFixed(2)) : 0,
                 platformCommissionTotal: parseFloat(platformCommissionTotal.toFixed(2)),
                 vendorPayoutsTotal: parseFloat(vendorPayoutsTotal.toFixed(2)),
-                commissionRate: COMMISSION_RATE,
             },
             orderStatusCounts,
             topSellers,
-            categoryBreakdown,
-            lowStockBooks,
-            monthlyRevenue,
+            categoryBreakdown: categoryRaw.map(c => ({
+                category: c.category,
+                bookCount: parseInt(c.getDataValue('bookCount')),
+                totalStock: parseInt(c.getDataValue('totalStock')),
+                retailValue: parseFloat(parseFloat(c.getDataValue('retailValue') || 0).toFixed(2))
+            })),
+            lowStockBooks: lowStockBooks.map(b => ({ ...b.toJSON(), _id: b.id })),
+            monthlyRevenue: monthlyRevenueRaw.map(m => ({
+                month: m.getDataValue('month'),
+                revenue: parseFloat(m.getDataValue('revenue')),
+                orders: parseInt(m.getDataValue('orderCount'))
+            })).reverse(),
         });
     } catch (error) {
         next(error);

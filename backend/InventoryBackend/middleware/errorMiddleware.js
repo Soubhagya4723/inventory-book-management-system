@@ -2,20 +2,20 @@
 const errorHandler = (err, req, res, next) => {
     const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
 
-    // Mongoose validation error
-    if (err.name === 'ValidationError') {
-        const messages = Object.values(err.errors).map((e) => e.message);
-        return res.status(400).json({ error: messages.join(', ') });
-    }
-
-    // Mongoose duplicate key error (e.g. duplicate email)
-    if (err.code === 11000) {
-        const field = Object.keys(err.keyValue)[0];
+    // Sequelize unique constraint error (e.g. duplicate email)
+    if (err.name === 'SequelizeUniqueConstraintError') {
+        const field = err.errors[0].path;
         return res.status(409).json({ error: `${field} already exists` });
     }
 
-    // Mongoose cast error (invalid ObjectId)
-    if (err.name === 'CastError') {
+    // Sequelize validation error
+    if (err.name === 'SequelizeValidationError') {
+        const messages = err.errors.map((e) => e.message);
+        return res.status(400).json({ error: messages.join(', ') });
+    }
+
+    // Sequelize database error (e.g. invalid UUID format)
+    if (err.name === 'SequelizeDatabaseError' && err.message.includes('invalid input syntax for type uuid')) {
         return res.status(400).json({ error: 'Invalid ID format' });
     }
 

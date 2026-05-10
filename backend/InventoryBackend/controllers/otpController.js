@@ -1,13 +1,12 @@
 const Otp = require('../models/Otp');
 const User = require('../models/User');
 const { sendOtpEmail } = require('../utils/emailService');
+const { Op } = require('sequelize');
 
 // Generate a random 6-digit OTP
 const generateOtp = () => Math.floor(100000 + Math.random() * 900000).toString();
 
 // @desc   Send OTP to email for verification
-// @route  POST /api/auth/send-otp
-// @access Public
 const sendOtp = async (req, res, next) => {
     try {
         const { email } = req.body;
@@ -19,7 +18,7 @@ const sendOtp = async (req, res, next) => {
         const normalizedEmail = email.toLowerCase().trim();
 
         // Check if user already exists
-        const existingUser = await User.findOne({ email: normalizedEmail });
+        const existingUser = await User.findOne({ where: { email: normalizedEmail } });
         if (existingUser) {
             res.status(409);
             throw new Error('An account with this email already exists');
@@ -27,8 +26,10 @@ const sendOtp = async (req, res, next) => {
 
         // Rate limit: don't allow more than 1 OTP per 60 seconds for same email
         const recentOtp = await Otp.findOne({
-            email: normalizedEmail,
-            createdAt: { $gte: new Date(Date.now() - 60 * 1000) },
+            where: {
+                email: normalizedEmail,
+                createdAt: { [Op.gte]: new Date(Date.now() - 60 * 1000) },
+            }
         });
         if (recentOtp) {
             res.status(429);
@@ -36,7 +37,7 @@ const sendOtp = async (req, res, next) => {
         }
 
         // Delete any existing OTPs for this email
-        await Otp.deleteMany({ email: normalizedEmail });
+        await Otp.destroy({ where: { email: normalizedEmail } });
 
         // Generate and store new OTP (valid for 5 minutes)
         const otp = generateOtp();
@@ -59,8 +60,6 @@ const sendOtp = async (req, res, next) => {
 };
 
 // @desc   Verify OTP
-// @route  POST /api/auth/verify-otp
-// @access Public
 const verifyOtp = async (req, res, next) => {
     try {
         const { email, otp } = req.body;
@@ -72,9 +71,11 @@ const verifyOtp = async (req, res, next) => {
         const normalizedEmail = email.toLowerCase().trim();
 
         const otpRecord = await Otp.findOne({
-            email: normalizedEmail,
-            otp,
-            expiresAt: { $gt: new Date() }, // not expired
+            where: {
+                email: normalizedEmail,
+                otp,
+                expiresAt: { [Op.gt]: new Date() }, // not expired
+            }
         });
 
         if (!otpRecord) {
@@ -83,8 +84,7 @@ const verifyOtp = async (req, res, next) => {
         }
 
         // Mark as verified
-        otpRecord.verified = true;
-        await otpRecord.save();
+        await otpRecord.update({ verified: true });
 
         res.status(200).json({
             message: 'Email verified successfully!',

@@ -3,57 +3,62 @@ const Book = require('../models/Book');
 
 const MAX_QTY = 5; // Max quantity per book per user
 
+// Helper to populate items in a JSONB cart
+const populateCartItems = async (cart) => {
+    if (!cart || !cart.items || cart.items.length === 0) return cart;
+    
+    const bookIds = cart.items.map(item => item.bookId);
+    const books = await Book.findAll({ where: { id: bookIds } });
+    const booksMap = {};
+    books.forEach(b => booksMap[b.id] = b);
+    
+    const populatedItems = cart.items.map(item => {
+        const book = booksMap[item.bookId] || null;
+        return {
+            ...item,
+            book: book ? { ...book.toJSON(), _id: book.id } : null
+        };
+    });
+    
+    return { ...cart.toJSON(), _id: cart.id, items: populatedItems };
+};
+
 // @desc    Get user's cart
-// @route   GET /api/cart
-// @access  Private
 const getCart = async (req, res, next) => {
     try {
-        const userEmail = req.user?.email || req.user?.userEmail || req.user?._id;
+        const userEmail = req.user?.email || req.user?.userEmail || req.user?.id;
         if (!userEmail) return res.status(401).json({ error: 'User email not found in token' });
         
-        let cart = await Cart.findOne({ user: userEmail }).populate('items.book');
+        let cart = await Cart.findOne({ where: { user: userEmail } });
         
         if (!cart) {
             cart = await Cart.create({ user: userEmail, items: [] });
-            return res.status(200).json(cart);
         }
-        res.status(200).json(cart);
+        
+        const populated = await populateCartItems(cart);
+        res.status(200).json(populated);
     } catch (error) {
         next(error);
     }
 };
 
 // @desc    Add item to cart
-// @route   POST /api/cart
-// @access  Private
 const addToCart = async (req, res, next) => {
     try {
-        const userEmail = req.user?.email || req.user?.userEmail || req.user?._id;
+        const userEmail = req.user?.email || req.user?.userEmail || req.user?.id;
         if (!userEmail) return res.status(401).json({ error: 'User email not found in token' });
         
         const { bookId, quantity = 1 } = req.body;
+        if (!bookId) return res.status(400).json({ error: 'Book ID is required' });
 
-        if (!bookId) {
-            return res.status(400).json({ error: 'Book ID is required' });
-        }
+        const book = await Book.findByPk(bookId);
+        if (!book) return res.status(404).json({ error: 'Book not found' });
 
-        // Verify book exists
-        const book = await Book.findById(bookId);
-        if (!book) {
-            return res.status(404).json({ error: 'Book not found' });
-        }
-
-        let cart = await Cart.findOne({ user: userEmail });
+        let cart = await Cart.findOne({ where: { user: userEmail } });
         
-        let currentQtyInCart = 0;
-        let itemIndex = -1;
-
-        if (cart) {
-            itemIndex = cart.items.findIndex(item => item.book.toString() === bookId);
-            if (itemIndex > -1) {
-                currentQtyInCart = cart.items[itemIndex].quantity;
-            }
-        }
+        let items = cart ? [...cart.items] : [];
+        let itemIndex = items.findIndex(item => item.bookId === bookId);
+        let currentQtyInCart = itemIndex > -1 ? items[itemIndex].quantity : 0;
 
         const requestedTotalQty = currentQtyInCart + Number(quantity);
         const allowedMax = Math.min(MAX_QTY, book.stock ?? 0);
@@ -66,49 +71,39 @@ const addToCart = async (req, res, next) => {
         }
 
         if (!cart) {
-            // Create new cart
             cart = await Cart.create({
                 user: userEmail,
-                items: [{ book: bookId, quantity }]
+                items: [{ bookId, quantity: Number(quantity) }]
             });
         } else {
             if (itemIndex > -1) {
-                // Item exists, increase quantity
-                cart.items[itemIndex].quantity = requestedTotalQty;
+                items[itemIndex].quantity = requestedTotalQty;
             } else {
-                // Item does not exist, add it
-                cart.items.push({ book: bookId, quantity });
+                items.push({ bookId, quantity: Number(quantity) });
             }
-            await cart.save();
+            await cart.update({ items });
         }
 
-        // Return populated cart
-        const updatedCart = await Cart.findById(cart._id).populate('items.book');
-        res.status(200).json(updatedCart);
+        const populated = await populateCartItems(cart);
+        res.status(200).json(populated);
     } catch (error) {
         next(error);
     }
 };
 
 // @desc    Update item quantity in cart
-// @route   PATCH /api/cart/:bookId
-// @access  Private
 const updateCartItem = async (req, res, next) => {
     try {
-        const userEmail = req.user?.email || req.user?.userEmail || req.user?._id;
+        const userEmail = req.user?.email || req.user?.userEmail || req.user?.id;
         if (!userEmail) return res.status(401).json({ error: 'User email not found in token' });
         
         const { bookId } = req.params;
         const { quantity } = req.body;
 
-        if (quantity < 1) {
-            return res.status(400).json({ error: 'Quantity must be at least 1' });
-        }
+        if (quantity < 1) return res.status(400).json({ error: 'Quantity must be at least 1' });
 
-        const book = await Book.findById(bookId);
-        if (!book) {
-            return res.status(404).json({ error: 'Book not found' });
-        }
+        const book = await Book.findByPk(bookId);
+        if (!book) return res.status(404).json({ error: 'Book not found' });
 
         const allowedMax = Math.min(MAX_QTY, book.stock ?? 0);
         if (quantity > allowedMax) {
@@ -118,18 +113,17 @@ const updateCartItem = async (req, res, next) => {
             return res.status(400).json({ error: `You can only purchase a maximum of ${MAX_QTY} copies of a single book.` });
         }
 
-        const cart = await Cart.findOne({ user: userEmail });
-        if (!cart) {
-            return res.status(404).json({ error: 'Cart not found' });
-        }
+        const cart = await Cart.findOne({ where: { user: userEmail } });
+        if (!cart) return res.status(404).json({ error: 'Cart not found' });
 
-        const itemIndex = cart.items.findIndex(item => item.book.toString() === bookId);
+        let items = [...cart.items];
+        const itemIndex = items.findIndex(item => item.bookId === bookId);
         
         if (itemIndex > -1) {
-            cart.items[itemIndex].quantity = quantity;
-            await cart.save();
-            const updatedCart = await Cart.findById(cart._id).populate('items.book');
-            return res.status(200).json(updatedCart);
+            items[itemIndex].quantity = Number(quantity);
+            await cart.update({ items });
+            const populated = await populateCartItems(cart);
+            return res.status(200).json(populated);
         } else {
             res.status(404).json({ error: 'Item not found in cart' });
         }
@@ -139,43 +133,34 @@ const updateCartItem = async (req, res, next) => {
 };
 
 // @desc    Remove item from cart
-// @route   DELETE /api/cart/:bookId
-// @access  Private
 const removeFromCart = async (req, res, next) => {
     try {
-        const userEmail = req.user?.email || req.user?.userEmail || req.user?._id;
+        const userEmail = req.user?.email || req.user?.userEmail || req.user?.id;
         if (!userEmail) return res.status(401).json({ error: 'User email not found in token' });
         
         const { bookId } = req.params;
+        const cart = await Cart.findOne({ where: { user: userEmail } });
+        if (!cart) return res.status(404).json({ error: 'Cart not found' });
 
-        const cart = await Cart.findOne({ user: userEmail });
-        
-        if (!cart) {
-            return res.status(404).json({ error: 'Cart not found' });
-        }
+        const items = cart.items.filter(item => item.bookId !== bookId);
+        await cart.update({ items });
 
-        cart.items = cart.items.filter(item => item.book.toString() !== bookId);
-        await cart.save();
-
-        const updatedCart = await Cart.findById(cart._id).populate('items.book');
-        res.status(200).json(updatedCart);
+        const populated = await populateCartItems(cart);
+        res.status(200).json(populated);
     } catch (error) {
         next(error);
     }
 };
 
 // @desc    Clear cart
-// @route   DELETE /api/cart
-// @access  Private
 const clearCart = async (req, res, next) => {
     try {
-        const userEmail = req.user?.email || req.user?.userEmail || req.user?._id;
+        const userEmail = req.user?.email || req.user?.userEmail || req.user?.id;
         if (!userEmail) return res.status(401).json({ error: 'User email not found in token' });
         
-        const cart = await Cart.findOne({ user: userEmail });
+        const cart = await Cart.findOne({ where: { user: userEmail } });
         if (cart) {
-            cart.items = [];
-            await cart.save();
+            await cart.update({ items: [] });
         }
         
         res.status(200).json({ message: 'Cart cleared successfully' });

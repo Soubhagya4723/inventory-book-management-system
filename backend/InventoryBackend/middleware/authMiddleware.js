@@ -19,7 +19,9 @@ const protect = async (req, res, next) => {
             const decoded = jwt.verify(token, JWT_SECRET);
 
             // Attach user to request (without password)
-            req.user = await User.findById(decoded.userId).select('-password');
+            req.user = await User.findByPk(decoded.userId, {
+                attributes: { exclude: ['password'] }
+            });
 
             next();
         } catch (error) {

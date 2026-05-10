@@ -1,16 +1,21 @@
-const mongoose = require('mongoose');
+const sequelize = require('./database');
+const { setupAssociations } = require('../models/associations');
 
 const connectDB = async () => {
     try {
-        const conn = await mongoose.connect(
-            process.env.MONGODB_URI
-        );
-        console.log(`MongoDB Connected: ${conn.connection.host}`);
+        await sequelize.authenticate();
+        console.log('PostgreSQL Connected successfully.');
+        
+        // Setup relationships
+        setupAssociations();
+        
+        // Sync models
+        await sequelize.sync({ alter: true });
+        console.log('Database synced.');
     } catch (error) {
-        console.error(`Error connecting to MongoDB: ${error.message}`);
+        console.error('Unable to connect to PostgreSQL:', error.message);
         process.exit(1);
-
     }
 };
 
-module.exports = connectDB;
+module.exports = { connectDB, sequelize };

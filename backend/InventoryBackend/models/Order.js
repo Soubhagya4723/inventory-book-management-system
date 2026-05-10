@@ -1,69 +1,42 @@
-const mongoose = require('mongoose');
+const { DataTypes } = require('sequelize');
+const sequelize = require('../config/database');
 
-const orderItemSchema = new mongoose.Schema({
-    book: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Book',
-        required: true
+const Order = sequelize.define('Order', {
+    id: {
+        type: DataTypes.UUID,
+        defaultValue: DataTypes.UUIDV4,
+        primaryKey: true,
     },
-    title: {
-        type: String,
-        required: true
+    user: {
+        type: DataTypes.STRING,
+        allowNull: false,
     },
-    quantity: {
-        type: Number,
-        required: true,
-        min: 1
+    items: {
+        type: DataTypes.JSONB,
+        defaultValue: [],
     },
-    price: {
-        type: Number,
-        required: true
+    totalAmount: {
+        type: DataTypes.FLOAT,
+        allowNull: false,
     },
-    vendorEarning: {
-        type: Number,
-        default: 0,   // 90% of (price × qty) for vendor books
+    shippingAddressId: {
+        type: DataTypes.UUID,
+        allowNull: false,
     },
-    platformFee: {
-        type: Number,
-        default: 0,    // 10% of (price × qty) for vendor books
+    paymentStatus: {
+        type: DataTypes.ENUM('Pending', 'Succeeded', 'Failed'),
+        defaultValue: 'Pending',
     },
-});
-
-const orderSchema = new mongoose.Schema(
-    {
-        user: {
-            type: String, // Storing email as user identifier
-            required: true,
-        },
-        items: [orderItemSchema],
-        totalAmount: {
-            type: Number,
-            required: true,
-        },
-        shippingAddress: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: 'Address',
-            required: true,
-        },
-        paymentStatus: {
-            type: String,
-            enum: ['Pending', 'Succeeded', 'Failed'],
-            default: 'Pending',
-        },
-        orderStatus: {
-            type: String,
-            enum: ['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled'],
-            default: 'Pending',
-        },
-        stripePaymentIntentId: {
-            type: String,
-        }
+    orderStatus: {
+        type: DataTypes.ENUM('Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled'),
+        defaultValue: 'Pending',
     },
-    {
-        timestamps: true,
+    stripePaymentIntentId: {
+        type: DataTypes.STRING,
+        allowNull: true,
     }
-);
-
-const Order = mongoose.model('Order', orderSchema);
+}, {
+    timestamps: true,
+});
 
 module.exports = Order;

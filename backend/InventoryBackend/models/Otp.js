@@ -1,25 +1,30 @@
-const mongoose = require('mongoose');
+const { DataTypes } = require('sequelize');
+const sequelize = require('../config/database');
 
-const otpSchema = new mongoose.Schema({
+const Otp = sequelize.define('Otp', {
+    id: {
+        type: DataTypes.UUID,
+        defaultValue: DataTypes.UUIDV4,
+        primaryKey: true,
+    },
     email: {
-        type: String,
-        required: true,
-        lowercase: true,
-        trim: true,
+        type: DataTypes.STRING,
+        allowNull: false,
     },
     otp: {
-        type: String,
-        required: true,
+        type: DataTypes.STRING,
+        allowNull: false,
     },
     expiresAt: {
-        type: Date,
-        required: true,
-        index: { expires: 0 }, // TTL index — auto-delete when expired
+        type: DataTypes.DATE,
+        allowNull: false,
     },
     verified: {
-        type: Boolean,
-        default: false,
-    },
-}, { timestamps: true });
+        type: DataTypes.BOOLEAN,
+        defaultValue: false,
+    }
+}, {
+    timestamps: true,
+});
 
-module.exports = mongoose.model('Otp', otpSchema);
+module.exports = Otp;

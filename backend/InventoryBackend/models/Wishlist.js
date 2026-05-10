@@ -1,21 +1,23 @@
-const mongoose = require('mongoose');
+const { DataTypes } = require('sequelize');
+const sequelize = require('../config/database');
 
-const wishlistSchema = new mongoose.Schema(
-    {
-        user: {
-            type: String,   // user email, consistent with other models
-            required: true,
-            unique: true,
-        },
-        books: [
-            {
-                type: mongoose.Schema.Types.ObjectId,
-                ref: 'Book',
-            }
-        ],
+const Wishlist = sequelize.define('Wishlist', {
+    id: {
+        type: DataTypes.UUID,
+        defaultValue: DataTypes.UUIDV4,
+        primaryKey: true,
     },
-    { timestamps: true }
-);
+    user: {
+        type: DataTypes.STRING,
+        allowNull: false,
+        unique: true,
+    },
+    books: {
+        type: DataTypes.JSONB,
+        defaultValue: [],
+    }
+}, {
+    timestamps: true,
+});
 
-const Wishlist = mongoose.model('Wishlist', wishlistSchema);
 module.exports = Wishlist;

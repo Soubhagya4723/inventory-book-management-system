@@ -1,28 +1,32 @@
-const mongoose = require('mongoose');
+const { DataTypes } = require('sequelize');
+const sequelize = require('../config/database');
 
-const waitlistSchema = new mongoose.Schema(
-    {
-        book: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: 'Book',
-            required: true,
-        },
-        userEmail: {
-            type: String,
-            required: true,
-            lowercase: true,
-            trim: true,
-        },
-        userName: {
-            type: String,
-            default: '',
-        },
+const Waitlist = sequelize.define('Waitlist', {
+    id: {
+        type: DataTypes.UUID,
+        defaultValue: DataTypes.UUIDV4,
+        primaryKey: true,
     },
-    { timestamps: true }
-);
+    bookId: {
+        type: DataTypes.UUID,
+        allowNull: false,
+    },
+    userEmail: {
+        type: DataTypes.STRING,
+        allowNull: false,
+    },
+    userName: {
+        type: DataTypes.STRING,
+        defaultValue: '',
+    }
+}, {
+    timestamps: true,
+    indexes: [
+        {
+            unique: true,
+            fields: ['bookId', 'userEmail']
+        }
+    ]
+});
 
-// Unique: one user per book on the waitlist
-waitlistSchema.index({ book: 1, userEmail: 1 }, { unique: true });
-
-const Waitlist = mongoose.model('Waitlist', waitlistSchema);
 module.exports = Waitlist;
